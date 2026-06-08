@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Intraday Limit Engine — Enterprise Prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --navy:#0d1b2e; --navy2:#13243d; --panel:#fbfaf6; --panel2:#f3f0e7; --ink:#1a2434;
+  --line:#e3ddcd; --line2:#d2cab4; --muted:#6b7280; --muted2:#8a8472;
+  --teal:#0f7d78; --teal-d:#0a5c58; --teal-l:#d7ecea;
+  --gold:#b3892f; --gold-l:#f0e4c6;
+  --green:#2f7d3b; --green-l:#e0efe0; --red:#b23a2e; --red-l:#f6e2df;
+  --shadow:0 1px 2px rgba(13,27,46,.06),0 8px 24px rgba(13,27,46,.06);
+  --shadow-lg:0 2px 6px rgba(13,27,46,.08),0 20px 50px rgba(13,27,46,.14);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  font-family:'IBM Plex Sans',sans-serif;color:var(--ink);
+  background:var(--panel);
+  -webkit-font-smoothing:antialiased;display:flex;min-height:100vh;
+}
+.mono{font-family:'IBM Plex Mono',monospace;font-variant-numeric:tabular-nums}
+.serif{font-family:'Fraunces',serif}
+
+/* ---------- sidebar ---------- */
+aside{
+  width:266px;flex:0 0 266px;background:var(--navy);color:#cdd6e3;
+  display:flex;flex-direction:column;position:sticky;top:0;height:100vh;
+  border-right:1px solid #091422;
+}
+.brand{padding:26px 24px 20px;border-bottom:1px solid rgba(255,255,255,.08)}
+.brand .kicker{font-size:10.5px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold);font-weight:600}
+.brand h1{font-family:'Fraunces',serif;font-weight:600;font-size:23px;color:#fff;line-height:1.12;margin-top:8px}
+.brand .sub{font-size:11.5px;color:#8595ab;margin-top:7px;line-height:1.45}
+nav{padding:14px 14px;flex:1;overflow-y:auto}
+nav .navlabel{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:#5d6f88;padding:14px 12px 6px;font-weight:600}
+nav a{
+  display:flex;align-items:center;gap:11px;padding:10px 13px;border-radius:9px;
+  color:#aebacb;text-decoration:none;font-size:13.5px;font-weight:500;cursor:pointer;
+  transition:background .15s,color .15s;margin-bottom:2px;
+}
+nav a:hover{background:rgba(255,255,255,.05);color:#fff}
+nav a.active{background:linear-gradient(90deg,rgba(15,125,120,.28),rgba(15,125,120,.08));color:#fff;box-shadow:inset 2px 0 0 var(--teal)}
+nav a .ic{width:17px;height:17px;flex:0 0 17px;opacity:.85}
+.sidefoot{padding:16px 22px;border-top:1px solid rgba(255,255,255,.08);font-size:10.5px;color:#5d6f88;line-height:1.5}
+
+/* ---------- main ---------- */
+main{flex:1;min-width:0;display:flex;flex-direction:column}
+.topbar{
+  height:58px;flex:0 0 58px;background:rgba(251,250,246,.86);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;
+  padding:0 32px;position:sticky;top:0;z-index:20;
+}
+.topbar .crumb{font-size:12.5px;color:var(--muted)}
+.topbar .crumb b{color:var(--ink);font-weight:600}
+.topbar .pill{font-size:11px;color:var(--teal-d);background:var(--teal-l);border:1px solid #b9ddd9;padding:4px 11px;border-radius:20px;font-weight:600}
+.view{padding:34px 40px 70px;max-width:1180px;width:100%}
+.view.wide{max-width:1320px}
+
+h2.vh{font-family:'Fraunces',serif;font-weight:600;font-size:30px;color:var(--navy);letter-spacing:-.01em}
+.vlead{font-size:14.5px;color:var(--muted);margin-top:10px;line-height:1.6;max-width:760px}
+h3.sh{font-family:'Fraunces',serif;font-weight:600;font-size:19px;color:var(--navy);margin:34px 0 14px;display:flex;align-items:center;gap:10px}
+h3.sh::before{content:"";width:18px;height:2px;background:var(--gold);display:inline-block}
+
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:22px 24px}
+.grid{display:grid;gap:18px}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}.g4{grid-template-columns:repeat(4,1fr)}
+@media(max-width:1080px){.g3,.g4{grid-template-columns:1fr 1fr}}
+
+.stat{padding:18px 20px}
+.stat .k{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted2);font-weight:600}
+.stat .v{font-family:'Fraunces',serif;font-size:30px;font-weight:600;color:var(--navy);margin-top:8px;line-height:1}
+.stat .v small{font-size:15px;color:var(--teal-d)}
+.stat .d{font-size:12px;color:var(--muted);margin-top:8px;line-height:1.45}
+
+.tag{display:inline-block;font-size:10.5px;font-weight:600;letter-spacing:.04em;padding:3px 9px;border-radius:6px;text-transform:uppercase}
+.tag.teal{background:var(--teal-l);color:var(--teal-d)}
+.tag.gold{background:var(--gold-l);color:#7a5c14}
+.tag.grey{background:var(--panel2);color:var(--muted2)}
+
+p.body{font-size:13.5px;line-height:1.66;color:#374151;margin-bottom:11px}
+ul.body{font-size:13.5px;line-height:1.62;color:#374151;padding-left:20px}
+ul.body li{margin-bottom:7px}
+
+table.t{width:100%;border-collapse:collapse;font-size:12.7px}
+table.t th{background:var(--navy);color:#fff;text-align:left;padding:9px 12px;font-weight:600;font-size:11.5px;letter-spacing:.02em}
+table.t th:first-child{border-top-left-radius:9px}table.t th:last-child{border-top-right-radius:9px}
+table.t td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.5}
+table.t tr:nth-child(even) td{background:#fcfbf7}
+table.t td b{color:var(--navy)}
+
+/* ===== ENGINE ===== */
+.engine-wrap{display:grid;grid-template-columns:1fr 354px;gap:20px;align-items:start}
+@media(max-width:1140px){.engine-wrap{grid-template-columns:1fr}}
+.modebar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.modebtn{
+  flex:1;min-width:150px;border:1px solid var(--line2);background:#fff;border-radius:11px;padding:13px 15px;cursor:pointer;text-align:left;
+  transition:.16s;position:relative;
+}
+.modebtn:hover{border-color:var(--teal)}
+.modebtn.active{border-color:var(--teal);background:linear-gradient(180deg,#fff,var(--teal-l));box-shadow:0 4px 14px rgba(15,125,120,.13)}
+.modebtn .mt{font-weight:700;font-size:13.5px;color:var(--navy)}
+.modebtn .md{font-size:11px;color:var(--muted);margin-top:3px;line-height:1.35}
+.modebtn.active::after{content:"●";position:absolute;top:11px;right:12px;color:var(--teal);font-size:9px}
+
+.gauge{background:linear-gradient(135deg,var(--navy),var(--navy2));border-radius:14px;padding:20px 22px;color:#fff;margin-bottom:18px;box-shadow:var(--shadow)}
+.gauge .row1{display:flex;justify-content:space-between;align-items:baseline}
+.gauge .lab{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#8aa0bd;font-weight:600}
+.gauge .big{font-family:'Fraunces',serif;font-size:25px;font-weight:600}
+.gauge .big small{font-size:14px;color:#9fc7c3}
+.gbar{height:15px;background:rgba(255,255,255,.13);border-radius:8px;margin-top:14px;overflow:hidden;position:relative}
+.gbar .fill{height:100%;border-radius:8px;transition:width .5s cubic-bezier(.4,0,.2,1)}
+.gbar .ceiling{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--gold)}
+.gmeta{display:flex;justify-content:space-between;margin-top:9px;font-size:11.5px;color:#9fb2cb}
+
+.entity{background:#fff;border:1px solid var(--line);border-radius:12px;padding:14px 16px;margin-bottom:11px}
+.entity .ehead{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}
+.entity .ename{font-weight:700;font-size:13.5px;color:var(--navy);display:flex;align-items:center;gap:8px}
+.entity .ccytag{font-size:10px;font-weight:600;color:var(--gold);background:var(--gold-l);padding:2px 7px;border-radius:5px}
+.entity .estat{font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:6px}
+.estat.ok{background:var(--green-l);color:var(--green)}
+.estat.warn{background:var(--gold-l);color:#7a5c14}
+.estat.breach{background:var(--red-l);color:var(--red)}
+.track{height:26px;background:var(--panel2);border-radius:7px;position:relative;overflow:hidden;display:flex}
+.track .seg{height:100%;transition:width .45s cubic-bezier(.4,0,.2,1)}
+.seg.floor{background:repeating-linear-gradient(45deg,#2c5d8a,#2c5d8a 6px,#33689a 6px,#33689a 12px)}
+.seg.used{background:linear-gradient(90deg,#1c4e7e,#2c6ca8)}
+.seg.shared{background:linear-gradient(90deg,var(--teal),#13988f)}
+.seg.over{background:linear-gradient(90deg,var(--red),#c8503f)}
+.track .mark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--gold);z-index:3}
+.track .mark::after{content:attr(data-l);position:absolute;top:-15px;left:-3px;font-size:9px;color:var(--gold);font-weight:600;white-space:nowrap}
+.emeta{display:flex;justify-content:space-between;margin-top:7px;font-size:11.5px;color:var(--muted)}
+.emeta .mono{color:var(--ink);font-weight:500}
+
+.controls{position:sticky;top:78px}
+.console{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;box-shadow:var(--shadow);margin-bottom:18px}
+.console h4{font-family:'Fraunces',serif;font-size:16px;color:var(--navy);margin-bottom:4px}
+.console .hint{font-size:11.5px;color:var(--muted);margin-bottom:14px;line-height:1.45}
+.fld{margin-bottom:12px}
+.fld label{display:block;font-size:11px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted2);font-weight:600;margin-bottom:5px}
+.fld select,.fld input{width:100%;border:1px solid var(--line2);border-radius:9px;padding:10px 12px;font-family:'IBM Plex Mono',monospace;font-size:13.5px;color:var(--ink);background:#fff;transition:.15s}
+.fld input:focus,.fld select:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(15,125,120,.13)}
+.btn{width:100%;border:none;border-radius:10px;padding:12px;font-family:'IBM Plex Sans';font-weight:600;font-size:13.5px;cursor:pointer;transition:.15s}
+.btn.primary{background:var(--teal);color:#fff}.btn.primary:hover{background:var(--teal-d)}
+.btn.ghost{background:#fff;border:1px solid var(--line2);color:var(--muted);margin-top:8px}.btn.ghost:hover{border-color:var(--ink);color:var(--ink)}
+.btnrow{display:flex;gap:8px}.btnrow .btn{flex:1}
+
+.preset{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--muted2);font-weight:600;margin:4px 0 8px}
+.chip{display:inline-block;border:1px solid var(--line2);background:#fff;border-radius:20px;padding:6px 13px;font-size:11.5px;color:var(--ink);cursor:pointer;margin:0 6px 6px 0;transition:.15s;font-weight:500}
+.chip:hover{border-color:var(--teal);color:var(--teal-d);background:var(--teal-l)}
+
+.log{background:var(--navy);border-radius:14px;padding:8px 0;max-height:340px;overflow-y:auto;box-shadow:var(--shadow)}
+.log .lh{padding:11px 18px 9px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#8aa0bd;font-weight:600;border-bottom:1px solid rgba(255,255,255,.08);display:flex;justify-content:space-between}
+.log .clr{cursor:pointer;color:#5d6f88;text-transform:none;letter-spacing:0}
+.log .clr:hover{color:#fff}
+.logitem{padding:10px 18px;border-bottom:1px solid rgba(255,255,255,.05);font-size:12px;line-height:1.5}
+.logitem .lt{font-family:'IBM Plex Mono';font-size:10px;color:#5d6f88}
+.logitem .ld{color:#cdd6e3;margin-top:3px}
+.logitem.rel{box-shadow:inset 3px 0 0 var(--teal)}
+.logitem.blk{box-shadow:inset 3px 0 0 var(--red)}
+.logitem b.rel{color:#3fd1c7}.logitem b.blk{color:#f08a7c}
+.logempty{padding:22px 18px;color:#5d6f88;font-size:12px;text-align:center}
+
+.toggle{display:flex;align-items:center;gap:9px;font-size:12.5px;color:var(--ink);cursor:pointer;user-select:none}
+.toggle input{display:none}
+.toggle .sw{width:38px;height:21px;background:var(--line2);border-radius:12px;position:relative;transition:.2s;flex:0 0 38px}
+.toggle .sw::after{content:"";position:absolute;top:2px;left:2px;width:17px;height:17px;background:#fff;border-radius:50%;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.toggle input:checked + .sw{background:var(--teal)}
+.toggle input:checked + .sw::after{left:19px}
+.slider{width:100%;-webkit-appearance:none;height:5px;background:var(--line2);border-radius:3px;outline:none}
+.slider::-webkit-slider-thumb{-webkit-appearance:none;width:17px;height:17px;border-radius:50%;background:var(--teal);cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+
+.legend{display:flex;gap:16px;flex-wrap:wrap;margin:6px 0 14px;font-size:11.5px;color:var(--muted)}
+.legend span{display:flex;align-items:center;gap:6px}
+.legend i{width:13px;height:13px;border-radius:3px;display:inline-block}
+.callout{background:var(--teal-l);border:1px solid #b9ddd9;border-left:3px solid var(--teal);border-radius:10px;padding:14px 16px;font-size:12.7px;line-height:1.6;color:#244;margin-top:14px}
+.callout b{color:var(--teal-d)}
+
+/* model catalogue */
+.mcard{border:1px solid var(--line);border-radius:12px;padding:16px 18px;background:#fff;box-shadow:var(--shadow);transition:.15s}
+.mcard:hover{box-shadow:var(--shadow-lg);transform:translateY(-2px)}
+.mcard .num{font-family:'Fraunces',serif;font-size:13px;font-weight:600;color:#fff;background:var(--navy);width:26px;height:26px;border-radius:7px;display:flex;align-items:center;justify-content:center}
+.mcard .mhead{display:flex;align-items:center;gap:11px;margin-bottom:9px}
+.mcard .mname{font-weight:700;font-size:14px;color:var(--navy)}
+.mcard .mdef{font-size:12.5px;color:#4b5563;line-height:1.55}
+.mcard .mex{font-size:11.8px;color:var(--teal-d);background:var(--teal-l);border-radius:8px;padding:9px 11px;margin-top:11px;line-height:1.5}
+.mcard .mwho{font-size:11px;color:var(--muted2);margin-top:10px;font-weight:600;letter-spacing:.02em}
+
+/* currency quadrant */
+.quad{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.qcell{border:1px solid var(--line);border-radius:12px;padding:16px 18px;background:#fff;box-shadow:var(--shadow);position:relative;overflow:hidden}
+.qcell .qbadge{position:absolute;top:0;right:0;font-size:10px;font-weight:700;padding:4px 10px;border-bottom-left-radius:9px;color:#fff}
+.qcell h5{font-weight:700;font-size:13.5px;color:var(--navy);margin-bottom:7px;padding-right:70px}
+.qcell .qm{font-size:12px;color:#4b5563;line-height:1.55;margin-bottom:9px}
+.qcell .qp{font-size:11.5px;color:var(--muted);line-height:1.5}
+.qcell .qp b{color:var(--ink)}
+
+/* revenue calc */
+.revgrid{display:grid;grid-template-columns:1fr 320px;gap:20px;align-items:start}
+@media(max-width:1080px){.revgrid{grid-template-columns:1fr}}
+.revrow{display:grid;grid-template-columns:1.4fr .9fr .7fr .9fr;gap:10px;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+.revrow .rn{font-size:12.5px;font-weight:500}
+.revrow input{border:1px solid var(--line2);border-radius:8px;padding:7px 9px;font-family:'IBM Plex Mono';font-size:12.5px;width:100%;text-align:right}
+.revrow input:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 3px rgba(15,125,120,.12)}
+.revrow .rv{font-family:'IBM Plex Mono';font-weight:600;color:var(--teal-d);text-align:right;font-size:13px}
+.revtotal{background:linear-gradient(135deg,var(--navy),var(--navy2));border-radius:14px;padding:22px;color:#fff;box-shadow:var(--shadow)}
+.revtotal .k{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:#8aa0bd;font-weight:600}
+.revtotal .v{font-family:'Fraunces',serif;font-size:38px;font-weight:600;margin-top:6px}
+.revtotal .v small{font-size:18px;color:#9fc7c3}
+.revtotal .sub{font-size:12px;color:#9fb2cb;margin-top:10px;line-height:1.5;border-top:1px solid rgba(255,255,255,.12);padding-top:12px}
+
+.hide{display:none}
+.fadein{animation:fade .4s ease}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.flash{animation:flash .6s ease}
+@keyframes flash{0%{box-shadow:0 0 0 0 rgba(15,125,120,.5)}100%{box-shadow:0 0 0 14px rgba(15,125,120,0)}}
+.bench-gap{color:var(--teal-d)}
+.dl-banner{background:linear-gradient(135deg,#13243d,#0d1b2e);border-radius:14px;padding:18px 22px;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:18px;margin-top:22px;box-shadow:var(--shadow)}
+.dl-banner .dt{font-size:13px;color:#9fb2cb;line-height:1.5}
+.dl-banner .dt b{color:#fff;font-family:'Fraunces',serif;font-weight:600;font-size:15px}
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand">
+    <div class="kicker">Transaction Banking</div>
+    <h1>Intraday Limit<br>Engine</h1>
+    <div class="sub">Enterprise prototype · credit &amp; liquidity limits for corporate &amp; FI cash management</div>
+  </div>
+  <nav id="nav">
+    <div class="navlabel">Explore</div>
+    <a data-v="overview" class="active"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 9l9-7 9 7v11a1 1 0 01-1 1h-5v-7H9v7H4a1 1 0 01-1-1z"/></svg>Overview</a>
+    <a data-v="engine"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/><circle cx="12" cy="12" r="3.2"/></svg>Limit Engine <span class="tag teal" style="margin-left:auto;font-size:9px">LIVE</span></a>
+    <a data-v="catalogue"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="4" rx="1"/><rect x="3" y="10" width="18" height="4" rx="1"/><rect x="3" y="16" width="18" height="4" rx="1"/></svg>Model Catalogue</a>
+    <a data-v="currency"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.5 2.5 15 0 18M12 3c-2.5 2.5-2.5 15 0 18"/></svg>Currency &amp; Geography</a>
+    <a data-v="revenue"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 19V5M4 19h16M8 16v-5M12 16V8M16 16v-3M20 16V6"/></svg>Revenue Engine</a>
+    <div class="navlabel">Reference</div>
+    <a data-v="regulatory"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3l8 4v6c0 5-3.5 7.5-8 8-4.5-.5-8-3-8-8V7z"/></svg>Regulatory &amp; Systems</a>
+    <a data-v="bench"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>Competitive Benchmark</a>
+  </nav>
+  <div class="sidefoot">Consolidated Blueprint v2.0 · June 2026<br>BCBS 248 · Fed PSR/FedNow · ECB · CHAPS · OSFI · Lynx · TARGET · DTC</div>
+</aside>
+
+<main>
+  <div class="topbar">
+    <div class="crumb">Product Strategy &amp; Build · <b id="crumb">Overview</b></div>
+    <div class="pill" id="modepill">Interactive prototype</div>
+  </div>
+  <div id="root"></div>
+</main>
+<script>
+const $ = s => document.querySelector(s);
+const root = $('#root');
+const fmt = (n,d=1) => Number(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const fmt0 = n => Number(n).toLocaleString('en-US',{maximumFractionDigits:0});
+
+/* ============================ ENGINE STATE ============================ */
+const MODES = {
+  static:{name:'Static',field:'limit',desc:'Ring-fenced sub-limits; blocked at own line even if the group is idle.'},
+  dynamic:{name:'Dynamic',field:'limit',desc:'Sub-limits fungible up to the parent ceiling; borrow siblings\u2019 idle headroom.'},
+  hybrid:{name:'Hybrid floor',field:'floor',desc:'Protected floor per entity + a shared dynamic layer. Corporate default.'},
+  fi:{name:'FI governor',field:'reserve',desc:'Protected obligation reserves + a dynamic surplus allocator. FI default.'}
+};
+const PRESETS = {
+  corp:{mode:'static',cross:false,haircut:2,ceiling:100,ccyLabel:'USD',
+    entities:[{name:'Sub A',limit:40,floor:40,used:0,ccy:'USD',fx:1},
+              {name:'Sub B',limit:35,floor:35,used:10,ccy:'USD',fx:1},
+              {name:'Sub C',limit:25,floor:25,used:5,ccy:'USD',fx:1}],
+    pay:{name:'Sub A',amt:45}},
+  hybrid:{mode:'hybrid',cross:false,haircut:2,ceiling:150,ccyLabel:'USD',
+    entities:[{name:'Sub A',limit:15,floor:15,used:15,ccy:'USD',fx:1},
+              {name:'Sub B',limit:10,floor:10,used:10,ccy:'USD',fx:1},
+              {name:'Sub C',limit:10,floor:10,used:10,ccy:'USD',fx:1},
+              {name:'Sub D',limit:20,floor:20,used:20,ccy:'USD',fx:1},
+              {name:'Sub E',limit:15,floor:15,used:15,ccy:'USD',fx:1}],
+    pay:{name:'Sub D',amt:25}},
+  fi:{mode:'fi',cross:false,haircut:2,ceiling:2000,ccyLabel:'USD',
+    entities:[{name:'Securities settlement',limit:400,reserve:400,used:380,ccy:'USD',fx:1},
+              {name:'CLS / FX pay-ins',limit:250,reserve:250,used:240,ccy:'USD',fx:1},
+              {name:'Instant / respondent',limit:150,reserve:150,used:120,ccy:'USD',fx:1},
+              {name:'Margin / time-critical',limit:100,reserve:100,used:90,ccy:'USD',fx:1}],
+    pay:{name:'Securities settlement',amt:60}},
+  xccy:{mode:'dynamic',cross:true,haircut:2,ceiling:100,ccyLabel:'USD-eq',
+    entities:[{name:'Sub A',limit:40,floor:40,used:12,ccy:'USD',fx:1.00},
+              {name:'Sub B',limit:33,floor:33,used:35,ccy:'EUR',fx:1.08},
+              {name:'Sub C',limit:20,floor:20,used:3,ccy:'GBP',fx:1.27}],
+    pay:{name:'Sub B',amt:0}}
+};
+let S = structuredClone(PRESETS.corp);
+let LOG = [];
+
+const fieldOf = e => { const f = MODES[S.mode].field; return e[f] !== undefined ? e[f] : e.limit; };
+const baseUsed = e => S.cross ? e.used*e.fx : e.used;
+const baseField = e => S.cross ? fieldOf(e)*e.fx : fieldOf(e);
+const effCeiling = () => S.cross ? S.ceiling*(1-S.haircut/100) : S.ceiling;
+const groupUsedBase = () => S.entities.reduce((a,e)=>a+baseUsed(e),0);
+const sumProtected = () => S.entities.reduce((a,e)=>a+baseField(e),0);   // floors/reserves
+const sharedLayer = () => S.ceiling - (S.mode==='hybrid'||S.mode==='fi' ? sumProtected() : 0);
+const sharedUse = e => Math.max(0, baseUsed(e)-baseField(e));
+const sharedUsedTotal = () => S.entities.reduce((a,e)=>a+sharedUse(e),0);
+
+/* decide a payment -> {result:'release'|'block', kind, msg, apply} */
+function decide(name, amt){
+  const e = S.entities.find(x=>x.name===name); if(!e) return null;
+  const amtBase = S.cross ? amt*e.fx : amt;
+  const newUsed = e.used+amt, newUsedBase = baseUsed(e)+amtBase;
+  const fld = fieldOf(e), ccy = S.cross? e.ccy : '';
+  const cu = S.cross ? ` ${ccy} ${fmt(amt)}m (\u2248 ${fmt(amtBase)}m USD-eq)` : ` ${fmt(amt)}m`;
+  if(S.mode==='static'){
+    if(newUsed<=fld) return {result:'release',kind:'own',msg:`<b class="rel">RELEASE</b> \u2014 ${name}'s${cu} payment stays within its own ${fmt(fld)}m line.`,e,amt};
+    const free = effCeiling()-groupUsedBase();
+    return {result:'block',kind:'static',msg:`<b class="blk">BLOCK</b> \u2014 ${name} would hit ${fmt(newUsed)}m vs its ${fmt(fld)}m line. Static rings\u2011fence headroom: it cannot use the ${fmt(free)}m of idle group capacity.`,e,amt};
+  }
+  if(S.mode==='dynamic'){
+    if(newUsed<=fld) return {result:'release',kind:'own',msg:`<b class="rel">RELEASE</b> \u2014 ${name}'s${cu} payment stays within its own ${fmt(fld)}m line.`,e,amt};
+    const gAfter = groupUsedBase()+amtBase;
+    if(gAfter<=effCeiling()){
+      const borrowed = newUsedBase - baseField(e);
+      return {result:'release',kind:'borrow',msg:`<b class="rel">RELEASE</b> \u2014 ${name} exceeds its ${fmt(fld)}m line, so the engine lends it ${fmt(borrowed)}m of siblings\u2019 idle headroom. Group now ${fmt(gAfter)} / ${fmt(effCeiling())}m${S.cross?' USD-eq (after haircut)':''}.`,e,amt};
+    }
+    return {result:'block',kind:'parent',msg:`<b class="blk">BLOCK</b> \u2014 releasing would push the group to ${fmt(gAfter)}m, breaching the ${fmt(effCeiling())}m parent ceiling \u2014 the only hard wall.`,e,amt};
+  }
+  // hybrid / fi
+  const protName = S.mode==='fi' ? 'reserve' : 'floor';
+  const poolName = S.mode==='fi' ? 'surplus' : 'shared layer';
+  if(newUsedBase<=baseField(e)) return {result:'release',kind:'prot',msg:`<b class="rel">RELEASE</b> \u2014 ${name}'s${cu} payment is within its protected ${protName} of ${fmt(fld)}m. Always honoured.`,e,amt};
+  const newShareE = Math.max(0,newUsedBase-baseField(e));
+  const newSharedTotal = sharedUsedTotal() + (newShareE - sharedUse(e));
+  if(newSharedTotal<=sharedLayer()){
+    return {result:'release',kind:'shared',msg:`<b class="rel">RELEASE</b> \u2014 ${name} draws ${fmt(newShareE)}m from the ${fmt(sharedLayer())}m ${poolName}; ${fmt(sharedLayer()-newSharedTotal)}m ${poolName} left. Other ${protName}s stay protected.`,e,amt};
+  }
+  return {result:'block',kind:'pool',msg:`<b class="blk">BLOCK</b> \u2014 the ${fmt(sharedLayer())}m ${poolName} is exhausted (${fmt(newSharedTotal)}m needed). ${name}'s ${protName} and every other ${protName} stay protected.`,e,amt};
+}
+
+function submitPayment(){
+  const name = $('#payEntity').value, amt = parseFloat($('#payAmt').value);
+  if(isNaN(amt)||amt<=0){pushLog({result:'block',msg:'<b class="blk">\u2014</b> Enter a positive payment amount.'});return;}
+  const d = decide(name,amt);
+  if(d.result==='release'){ d.e.used += amt; }
+  pushLog(d, name, amt);
+  renderEngine(true);
+}
+function pushLog(d,name,amt){
+  const t = new Date().toLocaleTimeString('en-US',{hour12:false});
+  LOG.unshift({t, cls:d.result==='release'?'rel':'blk', msg:d.msg});
+  if(LOG.length>40) LOG.pop();
+}
+function loadPreset(k){ S = structuredClone(PRESETS[k]); LOG=[]; if(k==='xccy'){LOG.unshift({t:'',cls:'',msg:'Cross-currency preset loaded. Submit a payment on <b>Sub&nbsp;B (EUR)</b> \u2014 switch between Static and Dynamic to see the EUR breach release against idle USD/GBP headroom.'});} renderEngine(); }
+function setMode(m){ S.mode=m; renderEngine(); }
+function resetUsed(){ S.entities.forEach(e=>e.used=0); LOG.unshift({t:new Date().toLocaleTimeString('en-US',{hour12:false}),cls:'',msg:'Intraday usage reset to zero.'}); renderEngine(); }
+
+/* ============================ VIEWS ============================ */
+function vOverview(){
+  return `<div class="view fadein">
+    <span class="tag gold">Recommendation</span>
+    <h2 class="vh" style="margin-top:12px">One engine. Three modes. Two overlays.</h2>
+    <p class="vlead">A configurable intraday credit &amp; liquidity-limit product for two buyer segments \u2014 corporate treasuries and financial institutions \u2014 built on a single hierarchy + aggregation core. Static, dynamic and hybrid are configurations of one engine; event/time-band and cross-currency are overlays on top.</p>
+
+    <div class="grid g4" style="margin-top:24px">
+      <div class="card stat"><div class="k">Global TxB revenue</div><div class="v">$1.3<small>tn</small></div><div class="d">McKinsey 2024 \u2014 ~47% of all wholesale banking.</div></div>
+      <div class="card stat"><div class="k">Liquidity products pool</div><div class="v">$509<small>bn</small></div><div class="d">~19% of wholesale banking; the addressable pool.</div></div>
+      <div class="card stat"><div class="k">Deposits as TxB revenue</div><div class="v">40\u201345<small>%</small></div><div class="d">The real economics sit in deposits, FX &amp; relationship share.</div></div>
+      <div class="card stat"><div class="k">Primary-bank switching</div><div class="v">1 in 5<small>/yr</small></div><div class="d">Relationships are contestable \u2014 a superior limit product is the wedge.</div></div>
+    </div>
+
+    <h3 class="sh">The five-part framework</h3>
+    <div class="grid g3">
+      ${[['Static hard allocation','Ring-fenced sub-limits for tightly governed legal entities, JVs and restricted jurisdictions.','teal'],
+         ['Dynamic shared pool','Reallocatable headroom for centralised treasuries that want liquidity at the point of need.','teal'],
+         ['Hybrid guaranteed-floor','Protected minimum per entity + a shared fungible layer. Recommended corporate default.','gold'],
+         ['Event &amp; time-band overlay','Opening / midday / time-specific / emergency bands for payroll, tax, margin and cut-off spikes.','grey'],
+         ['Cross-currency overlay','Corridor, FX-haircut, holiday/cut-off and trapped-cash logic on any model.','grey'],
+         ['FI hybrid governor','Static TSO reserves + dynamic surplus allocator. Recommended FI default.','gold']
+        ].map(([t,d,c])=>`<div class="card"><span class="tag ${c}">${c==='gold'?'Default':c==='teal'?'Core mode':'Overlay'}</span><div style="font-weight:700;font-size:15px;color:var(--navy);margin:11px 0 7px">${t}</div><p class="body" style="margin:0">${d}</p></div>`).join('')}
+    </div>
+
+    <h3 class="sh">Why it wins</h3>
+    <div class="card">
+      <p class="body">Incumbents compete today on real-time sweeps, virtual accounts, notional pooling and self-service. None has clearly won a single, configurable static\u2194dynamic\u2194hybrid intraday-limit engine that also carries cross-currency notional headroom, hold-and-release throttling, FI net-debit-cap / governor tooling, and predictive AI-set limits in one product.</p>
+      <p class="body" style="margin-bottom:0">That combination \u2014 on a modern, API-first stack like Goldman\u2019s, with HSBC / Citi-grade pooling depth and Standard Chartered-grade cross-border reach \u2014 is the differentiated build. Regulation becomes a feature, not a constraint: the same limit data is the control, the client dashboard, and the BCBS 248 / PSR / OSFI / ECB evidence pack.</p>
+      <div class="callout"><b>Try the engine.</b> The <b>Limit Engine</b> tab is a working simulator \u2014 switch modes, submit payments, toggle cross-currency, and watch the same hierarchy resolve releases, borrows and breaches in real time, with a transparent decision log.</div>
+    </div>
+
+    <div class="dl-banner">
+      <div class="dt"><b>Two companion artefacts ship with this prototype.</b><br>This interactive app explains the product; the Excel workbook is a live, formula-driven model of every limit mode.</div>
+    </div>
+  </div>`;
+}
+
+function vEngine(){
+  return `<div class="view wide fadein" id="engineView"></div>`;
+}
+function renderEngine(flash){
+  const v = $('#engineView'); if(!v) return;
+  const f = MODES[S.mode].field;
+  const isProt = S.mode==='hybrid'||S.mode==='fi';
+  const gUsed = groupUsedBase(), ceil = effCeiling(), pct = Math.min(100,gUsed/ceil*100);
+  const gpc = gUsed/ceil*100;
+  const gColor = gpc>100?'var(--red)':gpc>85?'var(--gold)':'var(--teal)';
+
+  // entity rows
+  const ents = S.entities.map(e=>{
+    const fld = fieldOf(e), used = e.used, bu=baseUsed(e), bf=baseField(e);
+    let segs='', stat='', statCls='ok', meta='';
+    if(S.mode==='static'||S.mode==='dynamic'){
+      const denom = Math.max(fld, used)*1.12 || 1;
+      const usedW = Math.min(used,fld)/denom*100;
+      const overW = Math.max(0,used-fld)/denom*100;
+      const markL = fld/denom*100;
+      segs = `<div class="seg used" style="width:${usedW}%"></div>${overW>0?`<div class="seg ${S.mode==='dynamic'?'shared':'over'}" style="width:${overW}%"></div>`:''}<div class="track-mark mark" data-l="limit ${fmt0(fld)}" style="left:${markL}%"></div>`;
+      const breach = used>fld;
+      if(S.mode==='static'){ statCls=breach?'breach':'ok'; stat=breach?'BREACH':(used===fld?'AT LIMIT':'OK'); }
+      else { statCls=breach?'warn':'ok'; stat=breach?`BORROWING ${fmt(used-fld)}m`:'WITHIN LINE'; }
+      meta = `<span>used <span class="mono">${fmt(used)}m</span> / line <span class="mono">${fmt(fld)}m</span></span><span class="mono">${fmt(used/fld*100,0)}%</span>`;
+    } else {
+      const layer = sharedLayer();
+      const denom = (sumProtected()+layer)*1.04 || 1;
+      const floorW = bf/denom*100;
+      const shareW = sharedUse(e)/denom*100;
+      segs = `<div class="seg floor" style="width:${floorW}%"></div><div class="seg shared" style="width:${shareW}%"></div>`;
+      const drawing = bu>bf;
+      statCls = drawing?'warn':'ok';
+      stat = drawing?`+${fmt(bu-bf)}m shared`:'WITHIN '+ (S.mode==='fi'?'RESERVE':'FLOOR');
+      meta = `<span>${S.mode==='fi'?'reserve':'floor'} <span class="mono">${fmt(fld)}m</span> \u00b7 used <span class="mono">${fmt(used)}m</span></span><span class="mono">${fmt(bu)}m${S.cross?' eq':''}</span>`;
+    }
+    return `<div class="entity${flash?' ':''}">
+      <div class="ehead"><div class="ename">${e.name}${S.cross?`<span class="ccytag">${e.ccy} @${fmt(e.fx,2)}</span>`:''}</div><div class="estat ${statCls}">${stat}</div></div>
+      <div class="track">${segs}</div>
+      <div class="emeta">${meta}</div>
+    </div>`;
+  }).join('');
+
+  // shared-layer meter for hybrid/fi
+  let layerMeter='';
+  if(isProt){
+    const layer=sharedLayer(), su=sharedUsedTotal(), lp=Math.min(100,su/layer*100);
+    layerMeter = `<div class="gauge" style="background:linear-gradient(135deg,#0a5c58,#0f7d78);margin-top:0;margin-bottom:18px">
+      <div class="row1"><span class="lab">${S.mode==='fi'?'Dynamic surplus pool':'Shared dynamic layer'}</span><span class="big">${fmt(su)}<small> / ${fmt(layer)}m</small></span></div>
+      <div class="gbar"><div class="fill" style="width:${lp}%;background:#fff"></div></div>
+      <div class="gmeta"><span>${fmt0(sumProtected())}m protected ${S.mode==='fi'?'reserves':'floors'}</span><span>${fmt(layer-su)}m available to share</span></div>
+    </div>`;
+  }
+
+  const opts = S.entities.map(e=>`<option ${e.name===(S.pay?.name)?'selected':''}>${e.name}</option>`).join('');
+
+  v.innerHTML = `
+    <span class="tag teal">Live simulator</span>
+    <h2 class="vh" style="margin-top:12px">Intraday limit engine</h2>
+    <p class="vlead">${MODES[S.mode].desc} Change the mode, submit payments from the console, and the hierarchy resolves in real time. ${S.cross?'Per-currency usage is translated to a USD-equivalent ceiling with an FX haircut.':''}</p>
+
+    <div class="modebar" style="margin-top:22px">
+      ${Object.entries(MODES).map(([k,m])=>`<button class="modebtn ${S.mode===k?'active':''}" onclick="setMode('${k}')"><div class="mt">${m.name}</div><div class="md">${m.desc.split(';')[0]}</div></button>`).join('')}
+    </div>
+
+    <div class="engine-wrap">
+      <div>
+        <div class="gauge${flash?' flash':''}">
+          <div class="row1"><span class="lab">Parent ceiling \u00b7 ${S.ccyLabel}</span><span class="big">${fmt(gUsed)}<small> / ${fmt(S.cross?S.ceiling:S.ceiling)}m</small></span></div>
+          <div class="gbar"><div class="fill" style="width:${pct}%;background:${gColor}"></div><div class="ceiling" style="left:${Math.min(100,ceil/S.ceiling*100)}%"></div></div>
+          <div class="gmeta"><span>group utilisation ${fmt(gUsed/ceil*100,0)}%${S.cross?` \u00b7 effective ceiling ${fmt(ceil)}m after ${S.haircut}% haircut`:''}</span><span>${fmt(Math.max(0,ceil-gUsed))}m headroom</span></div>
+        </div>
+        ${layerMeter}
+        <div class="legend">
+          ${(S.mode==='static')?'<span><i style="background:#1c4e7e"></i>used</span><span><i style="background:#b23a2e"></i>over line</span><span><i style="background:var(--gold)"></i>entity limit</span>':''}
+          ${(S.mode==='dynamic')?'<span><i style="background:#1c4e7e"></i>own line</span><span><i style="background:#0f7d78"></i>borrowed</span><span><i style="background:var(--gold)"></i>entity limit</span>':''}
+          ${isProt?'<span><i style="background:#2c5d8a"></i>protected '+(S.mode==='fi'?'reserve':'floor')+'</span><span><i style="background:#0f7d78"></i>'+(S.mode==='fi'?'surplus draw':'shared draw')+'</span>':''}
+        </div>
+        ${ents}
+        <div class="callout" style="margin-top:18px">${engineNarrative()}</div>
+      </div>
+
+      <div class="controls">
+        <div class="console">
+          <h4>Payment console</h4>
+          <div class="hint">Submit an intraday payment; the engine evaluates it against the entity line, the ${isProt?(S.mode==='fi'?'reserve + surplus':'floor + shared layer'):'parent ceiling'} and releases, borrows or blocks.</div>
+          <div class="fld"><label>${S.mode==='fi'?'Obligation bucket':'Entity'}</label><select id="payEntity">${opts}</select></div>
+          <div class="fld"><label>Payment amount${S.cross?' (local ccy, m)':' ($m)'}</label><input id="payAmt" type="number" min="0" value="${S.pay?.amt||10}"></div>
+          <button class="btn primary" onclick="submitPayment()">Submit payment \u2192</button>
+          <div class="btnrow"><button class="btn ghost" onclick="resetUsed()">Reset usage</button></div>
+          ${(S.mode==='static'||S.mode==='dynamic')?`<label class="toggle" style="margin-top:14px"><input type="checkbox" id="crossTog" ${S.cross?'checked':''} onchange="toggleCross(this.checked)"><span class="sw"></span>Cross-currency mode</label>${S.cross?`<div class="fld" style="margin-top:12px"><label>FX haircut on offset \u2014 ${S.haircut}%</label><input class="slider" type="range" min="0" max="10" step="0.5" value="${S.haircut}" oninput="setHaircut(this.value)"></div>`:''}`:''}
+        </div>
+
+        <div style="margin-bottom:14px">
+          <div class="preset">Load a worked scenario</div>
+          <span class="chip" onclick="loadPreset('corp')">Corporate $100m</span>
+          <span class="chip" onclick="loadPreset('hybrid')">Hybrid $150m \u00b7 5 subs</span>
+          <span class="chip" onclick="loadPreset('fi')">FI governor $2.0bn</span>
+          <span class="chip" onclick="loadPreset('xccy')">Cross-currency</span>
+        </div>
+
+        <div class="log">
+          <div class="lh"><span>Decision log</span><span class="clr" onclick="LOG=[];renderEngine()">clear</span></div>
+          ${LOG.length?LOG.map(l=>`<div class="logitem ${l.cls}"><div class="lt">${l.t||'\u203a'}</div><div class="ld">${l.msg}</div></div>`).join(''):'<div class="logempty">Submit a payment to see the engine\u2019s reasoning.</div>'}
+        </div>
+      </div>
+    </div>`;
+}
+function engineNarrative(){
+  if(S.mode==='static') return '<b>Static:</b> each sub-limit is a hard wall. A subsidiary is blocked at its own line even when siblings sit idle \u2014 clean attribution, no contagion, but stranded headroom. Submit Sub&nbsp;A +45 to see the block while the group is only 60% used.';
+  if(S.mode==='dynamic') return '<b>Dynamic:</b> the parent ceiling is the only hard wall. An entity over its own line borrows siblings\u2019 idle headroom. Submit Sub&nbsp;A +45 \u2014 it releases by borrowing 5m, group lands at 60/100.';
+  if(S.mode==='hybrid') return '<b>Hybrid floor:</b> every entity keeps a protected floor; the rest is a shared layer. Submit Sub&nbsp;D +25 \u2014 it rises from its 20m floor to 45m using the shared layer, while Sub&nbsp;B stays protected at 10m.';
+  return '<b>FI governor:</b> protected reserves cover time-specific obligations (securities, CLS, instant, margin); the dynamic surplus absorbs the rest. Submit Securities&nbsp;+60 \u2014 it draws the surplus while every reserve stays protected.';
+}
+function toggleCross(on){ S.cross=on; if(on){ if(S.entities.every(e=>e.fx===1)){const map={ 'Sub A':['USD',1.0],'Sub B':['EUR',1.08],'Sub C':['GBP',1.27]}; S.entities.forEach(e=>{if(map[e.name]){e.ccy=map[e.name][0];e.fx=map[e.name][1];}});} S.ccyLabel='USD-eq';} else {S.entities.forEach(e=>{e.ccy='USD';e.fx=1;});S.ccyLabel='USD';} renderEngine(); }
+function setHaircut(v){ S.haircut=parseFloat(v); renderEngine(); }
+
+const CAT=[
+ ['1','Static (hard allocation)','Fixed sub-limits per subsidiary, summing to parent; not interchangeable.','US parent $100m, subs 40/35/25 \u2014 Sub A\u2019s 45m blocks though the group is 60% used.','Corp &amp; FI \u2014 control-first'],
+ ['2','Dynamic (shared pool)','Sub-limits fungible up to the parent ceiling; only the parent is a hard wall.','Same group \u2014 Sub A borrows 5m of idle headroom and the 45m clears.','Corp &amp; FI \u2014 efficiency-first'],
+ ['3','Hybrid guaranteed-floor','Protected minimum per entity + a shared fungible layer for the rest.','$150m / 5 subs, 70m floors + 80m shared \u2014 Sub D rises to 45m, Sub B protected at 10m.','Recommended corporate default'],
+ ['4','Tiered / cascading','Global \u2192 regional \u2192 entity, each level a ceiling on the one below.','$1bn global; EMEA 400m dynamic internally, ring-fenced from APAC 350m.','Large multinationals; global FIs'],
+ ['5','Shared / pooled line','One line shared across entities, first-come; no per-entity sub-limit.','$50m line, no sub-limits \u2014 Sub A draws 30m, only 20m left for the rest.','Tight-knit groups, in-house banks'],
+ ['6','Time-banded / throughput','Limits / release targets vary by time of day and event window.','Release 50% of value by 11:00, 75% by 14:00; throttle late-day bunching.','FIs in RTGS; payment-heavy corps'],
+ ['7','Throttling / queue','Payments held &amp; released to keep usage within limit; AI-prioritised.','At 60% usage, low-priority payments hold; a 13:10 receipt frees the queue.','FIs, high-volume settlement'],
+ ['8','Bilateral / counterparty','A cap on net exposure to each individual counterparty / correspondent.','Correspondent X capped at $200m, Y at $120m \u2014 X queues independently.','FIs, correspondent banking'],
+ ['9','Secured vs unsecured split','Separate ceilings for collateralised (cheap) &amp; uncollateralised (priced) credit.','$300m unsecured @50bps + $500m collateral @0bps = $800m capacity.','FIs under PSR / central-bank regimes'],
+ ['10','Threshold / trigger','Breaching a threshold auto-triggers a sweep / top-up rather than a block.','Sub A nears its limit at 14:45 \u2014 $8m sweeps from the header account just-in-time.','Corp pools; real-time treasuries'],
+ ['11','Behavioural / AI-set','Limits set &amp; re-set in real time from forecast flows &amp; behaviour.','Model widens Sub A\u2019s headroom before the payroll spike on the 25th, trims by close.','Next-gen; all segments'],
+ ['\u2295','Cross-currency overlay','Corridor, FX-haircut, holiday/cut-off &amp; trapped-cash logic on any model.','USD/EUR/GBP \u2014 EUR breach releases against idle USD/GBP at 53.6/100 USD-eq.','Multinationals &amp; global FIs']
+];
+function vCatalogue(){
+  return `<div class="view wide fadein">
+    <span class="tag teal">Doc \u00a75</span>
+    <h2 class="vh" style="margin-top:12px">The full limit-model catalogue</h2>
+    <p class="vlead">Eleven models plus the cross-currency overlay \u2014 all built from the same three primitives: a node with a limit, an aggregation rule to its parent, and an eligibility/behaviour flag. Build once; every model is a configuration, not a rebuild.</p>
+    <div class="grid g3" style="margin-top:24px">
+      ${CAT.map(([n,nm,d,ex,who])=>`<div class="mcard"><div class="mhead"><div class="num">${n}</div><div class="mname">${nm}</div></div><div class="mdef">${d}</div><div class="mex">${ex}</div><div class="mwho">${who}</div></div>`).join('')}
+    </div>
+  </div>`;
+}
+
+function vCurrency(){
+  const Q=[
+   ['Same ccy, same country','Pure offset within one RTGS / central-bank regime. Right-of-offset clean; notional pooling fully effective; ZBA/TBA &amp; sweeps domestic.','<b>Lowest risk.</b> Price = commitment fee + utilisation bps. The MVP quadrant.','var(--green)','LOW'],
+   ['Same ccy, different countries','USD in US + offshore branches. Offset works but cross-border movement, book location, documentation, trapped cash and cut-off/timezone differences apply \u2014 needs a corridor model.','<b>Moderate.</b> Timing/cut-off &amp; trapped-cash risk. Adds a cross-border sweep / structure fee.','var(--gold)','MED'],
+   ['Different ccy, same country','Multi-ccy notional pool in one location. Balances notionally converted to a base ccy to find offset \u2014 no physical FX. Keep child limits local, translate with haircuts.','<b>FX gap sits with the bank</b> if notional. Adds FX spread / margin on covered balances.','var(--gold)','MED'],
+   ['Different ccy, different countries','The frontier. Headroom synthesised via intraday FX swaps, cross-ccy collateral, or nested multi-ccy pools. Needs corridor controls, FX rules, holiday calendars, trapped-cash logic.','<b>Highest.</b> FX + settlement-timing + legal-offset + collateral + tax. Prices highest.','var(--red)','HIGH']
+  ];
+  return `<div class="view fadein">
+    <span class="tag teal">Doc \u00a712</span>
+    <h2 class="vh" style="margin-top:12px">Currency &amp; geography operating model</h2>
+    <p class="vlead">Intraday credit is sourced per-currency from each currency\u2019s own central-bank / RTGS system \u2014 so any cross-currency fungibility must be synthesised by the bank, which is what makes it valuable and justifies higher pricing.</p>
+    <h3 class="sh">The four quadrants</h3>
+    <div class="quad">
+      ${Q.map(([t,m,p,c,b])=>`<div class="qcell"><div class="qbadge" style="background:${c}">${b} RISK</div><h5>${t}</h5><div class="qm">${m}</div><div class="qp">${p}</div></div>`).join('')}
+    </div>
+    <div class="callout" style="margin-top:20px"><b>Try it in the engine.</b> Load the <b>Cross-currency</b> preset and submit a payment on Sub&nbsp;B (EUR). Under <b>Static</b> the EUR&nbsp;35m breaches its EUR&nbsp;33m line; under <b>Dynamic</b> the group sits at ~53.6m of a 100m USD-eq ceiling, so the engine releases it against idle USD/GBP headroom and the bank carries the FX bridge, priced through the haircut.</div>
+    <h3 class="sh">Do not make cross-border sharing unconditional</h3>
+    <div class="card"><p class="body" style="margin-bottom:0">The parent must define which countries may share with which, which currencies may auto-convert, the FX haircut, whether funding is real-time / near-real-time / end-of-wave, which countries are static-only by local restriction, and which flows stay segregated for client-money or transfer-pricing reasons. A jurisdiction rules library belongs in the build from day one.</p></div>
+  </div>`;
+}
+
+let REV={commit:[900,10],util:[700,20],unsec:[120,50],fx:[500,10],plat:0.4,sweep:0.7,anchors:100,tail:400,tailAvg:0.25};
+function revCalc(){
+  const lines=[['Commitment fee',REV.commit[0]*REV.commit[1]/10000],['Utilisation fee',REV.util[0]*REV.util[1]/10000],['Unsecured premium',REV.unsec[0]*REV.unsec[1]/10000],['FX spread',REV.fx[0]*REV.fx[1]/10000],['Platform / AI / queue',REV.plat],['Sweep / pooling + NIM',REV.sweep]];
+  const total=lines.reduce((a,l)=>a+l[1],0);
+  const book=REV.anchors*total+REV.tail*REV.tailAvg;
+  return {lines,total,book};
+}
+function vRevenue(){
+  const {total,book}=revCalc();
+  const RANGES=[['Static hard allocation','15','75'],['Dynamic shared pool','50','250'],['Hybrid guaranteed-floor','75','300'],['Event / time-band','100','400'],['Cross-border multi-ccy','150','750'],['FI hybrid governor','250','1,500+']];
+  return `<div class="view fadein">
+    <span class="tag teal">Doc \u00a713</span>
+    <h2 class="vh" style="margin-top:12px">Revenue engine</h2>
+    <p class="vlead">Five stackable levers, packaged in four modular layers. Edit the blue inputs to model the anchor multinational; the total and portfolio build recompute live. Illustrative product economics, not quotes.</p>
+    <div class="revgrid" style="margin-top:22px">
+      <div class="card">
+        <div style="font-weight:700;color:var(--navy);margin-bottom:6px">Anchor-client model \u2014 one large multinational</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-bottom:14px">Dynamic, multi-currency, multi-entity with AI + queue add-ons.</div>
+        <div class="revrow" style="border-bottom:2px solid var(--line2);font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted2);font-weight:600"><div>Revenue line</div><div style="text-align:right">Notional $m</div><div style="text-align:right">bps</div><div style="text-align:right">$m / yr</div></div>
+        ${revRow('Commitment fee','commit')}
+        ${revRow('Utilisation fee','util')}
+        ${revRow('Unsecured premium','unsec')}
+        ${revRow('FX spread (x-ccy)','fx')}
+        <div class="revrow"><div class="rn">Platform / AI / queue tiers</div><div></div><div style="text-align:right;color:var(--muted);font-size:11px">fixed</div><div><input type="number" step="0.1" value="${REV.plat}" oninput="REV.plat=+this.value;refreshRev()"></div></div>
+        <div class="revrow"><div class="rn">Sweep / pooling tx + NIM</div><div></div><div style="text-align:right;color:var(--muted);font-size:11px">indirect</div><div><input type="number" step="0.1" value="${REV.sweep}" oninput="REV.sweep=+this.value;refreshRev()"></div></div>
+        <div class="revrow" style="border-bottom:none"><div class="rn" style="font-weight:700;color:var(--navy)">Total per relationship</div><div></div><div></div><div class="rv" id="revTotal" style="font-size:15px">${fmt(total)}</div></div>
+      </div>
+      <div>
+        <div class="revtotal"><div class="k">Total per anchor</div><div class="v" id="revBig">$${fmt(total)}<small>m / yr</small></div>
+          <div class="sub">Portfolio: <b style="color:#fff" class="mono" id="revBook">$${fmt0(book)}m</b> across <span class="mono">${REV.anchors}</span> anchors + <span class="mono">${REV.tail}</span> lighter clients \u2014 building toward a nine-figure stream, consistent with a ~$509bn liquidity pool.</div></div>
+        <div class="card" style="margin-top:16px">
+          <div style="font-weight:700;color:var(--navy);margin-bottom:10px;font-size:13.5px">Five revenue levers</div>
+          <ul class="body" style="margin:0;font-size:12.5px">
+            <li><b>Commitment</b> \u2014 8\u201325 bps on committed limit</li>
+            <li><b>Utilisation</b> \u2014 15\u201375 bps on peak daylight usage</li>
+            <li><b>Unsecured premium</b> \u2014 Fed 50 bps precedent</li>
+            <li><b>FX spread</b> \u2014 on converted / covered balances</li>
+            <li><b>Platform / SaaS</b> \u2014 fixed per entity / tier</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <h3 class="sh">Per-model dollar-range \u2014 annual revenue per parent relationship</h3>
+    <div class="card" style="padding:0;overflow:hidden">
+      <table class="t"><thead><tr><th>Model</th><th>Best-fit buyer</th><th style="text-align:right">Low</th><th style="text-align:right">High</th></tr></thead><tbody>
+      ${[['Static hard allocation','Ring-fenced corporate','$15k','$75k'],['Dynamic shared pool','Centralised treasury','$50k','$250k'],['Hybrid guaranteed-floor','Mixed-volatility multinational','$75k','$300k'],['Event / time-band','Marketplace / payroll-heavy','$100k','$400k'],['Cross-border multi-ccy','Global corporate w/ trapped cash','$150k','$750k'],['FI hybrid governor','Correspondent / settlement bank','$250k','$1.5m+']].map(r=>`<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td style="text-align:right" class="mono">${r[2]}</td><td style="text-align:right" class="mono">${r[3]}</td></tr>`).join('')}
+      </tbody></table>
+    </div>
+  </div>`;
+}
+function revRow(label,key){
+  return `<div class="revrow"><div class="rn">${label}</div><div><input type="number" value="${REV[key][0]}" oninput="REV['${key}'][0]=+this.value;refreshRev()"></div><div><input type="number" value="${REV[key][1]}" oninput="REV['${key}'][1]=+this.value;refreshRev()"></div><div class="rv" data-rv="${key}">${fmt(REV[key][0]*REV[key][1]/10000)}</div></div>`;
+}
+function refreshRev(){
+  ['commit','util','unsec','fx'].forEach(k=>{const el=document.querySelector(`[data-rv="${k}"]`);if(el)el.textContent=fmt(REV[k][0]*REV[k][1]/10000);});
+  const {total,book}=revCalc();
+  $('#revTotal').textContent=fmt(total); $('#revBig').innerHTML=`$${fmt(total)}<small>m / yr</small>`; $('#revBook').textContent=`$${fmt0(book)}m`;
+}
+
+function vRegulatory(){
+  const R=[
+   ['BCBS 248','Global monitoring standard','Six monitoring tools (daily max usage, available intraday liquidity, total payments, time-specific obligations, correspondent payments, intraday credit lines) + four stress scenarios. Every limit must report against these.'],
+   ['US Fed PSR / FedNow','Net debit caps &amp; daylight overdrafts','Net debit cap = cap multiple \u00d7 capital. Dual pricing: 0 bps collateralised / 50 bps uncollateralised (pre-2008 ~36 bps all-in). FedNow adds LMTs &amp; respondent net send limits.'],
+   ['ECB (2024)','Sound practices / thematic review','Risk arises when a payment (incl. collateral) cannot be met when expected; flags the absence of forward-looking, ex-ante gap forecasting \u2014 the opening for a predictive engine.'],
+   ['PRA / Bank of England / CHAPS','Throughput &amp; LSM','Firms can\u2019t disguise usage by pre-funding. CHAPS\u2019 liquidity-saving mechanism cut intraday requirements ~20% (~\u00a34bn) by queueing &amp; offsetting.'],
+   ['OSFI (Canada) LAR Ch.7','BCBS 248 transposed','Reproduces the monitoring tools incl. counterparty / market-wide / cross-currency stress (swap-market closure). Relevant for North-American FI rollout.'],
+   ['Lynx (Canada)','Flexible RTGS','Fund multiple settlement mechanisms, transfer liquidity between them, borrow intraday from the Bank of Canada, use an LSM \u2014 the reference for a dynamic cross-system allocator.'],
+   ['TARGET (Europe)','Central liquidity management','A main cash account spanning RTGS, securities settlement &amp; instant payments \u2014 structurally friendly to central liquidity steering.'],
+   ['DTC','Securities settlement','Net Debit Caps recalculated daily &amp; bounded by available liquidity; participants group accounts into collateral families and allocate % of collateral &amp; cap.']
+  ];
+  return `<div class="view fadein">
+    <span class="tag teal">Doc \u00a73</span>
+    <h2 class="vh" style="margin-top:12px">Regulatory &amp; payment-system backdrop</h2>
+    <p class="vlead">Limits are both a commercial dial and a regulatory obligation \u2014 and they are shaped by each payment system\u2019s mechanics. The product must be configurable to every regime below.</p>
+    <div class="grid g2" style="margin-top:22px">
+      ${R.map(r=>`<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline;gap:10px"><div style="font-weight:700;color:var(--navy);font-size:14.5px">${r[0]}</div><span class="tag grey">${r[1]}</span></div><p class="body" style="margin:10px 0 0">${r[2]}</p></div>`).join('')}
+    </div>
+    <div class="callout" style="margin-top:20px"><b>Same-currency vs different-currency is partly a regulatory artefact.</b> Intraday credit is sourced per-currency from each currency\u2019s own central bank \u2014 so cross-currency headroom can\u2019t be a single line; it must be synthesised by the commercial bank, which is exactly why it prices higher.</div>
+  </div>`;
+}
+
+function vBench(){
+  const B=[
+   ['J.P. Morgan','Liquidity &amp; Account Solutions; cash concentration, JIT funding, notional pooling, real-time currency optimization; Virtual Account Management; Berry Global &amp; Goodyear references.','Static\u2194dynamic\u2194hybrid configurability &amp; predictive AI-set limits aren\u2019t the headline.'],
+   ['Citi','Best-in-class breadth: Real-Time Multibank Target Balancing, Liquidity Sharing, Funding; Virtual Accounts; CitiDirect; 90+ markets, 85 currencies; DNV case.','A unified reallocation engine with x-ccy notional headroom + queue throttling is still assemble-it-yourself.'],
+   ['HSBC','Multi-entity, multi-currency notional pooling; Liquidity Management Platform with real-time control limits, alerts, intercompany lending; Holcim case.','Intraday limit mechanics (dynamic reallocation, hybrid floors, predictive caps, FI tooling) less productised than pooling.'],
+   ['Standard Chartered','JIT, cross-border &amp; cross-currency sweeping; multi-ccy notional pooling; dynamic pool payment facility; strong EM/APAC; bp case (98% automation).','Customisation is manual/relationship-led \u2014 a self-service rules-driven console would productise it.'],
+   ['Goldman Sachs','Transaction Banking (2020); API-first, cloud-native (Volante/VolPay); Virtual Integrated Accounts; centralized visibility; self-service.','Newest entrant, smaller footprint; less explicit on classic notional pooling \u2014 a richer limit engine competes directly.'],
+   ['Morgan Stanley','Treasury materials focus on liquidity-investment &amp; cash-investment workflow rather than operating-account pooling.','Effectively absent \u2014 a partner / white-label opportunity, not a head-to-head competitor.']
+  ];
+  return `<div class="view wide fadein">
+    <span class="tag teal">Doc \u00a714</span>
+    <h2 class="vh" style="margin-top:12px">Competitive benchmark</h2>
+    <p class="vlead">Incumbents win today on sweeps, concentration, notional pooling and virtual accounts. None has clearly won a single configurable static\u2194dynamic\u2194hybrid limit engine with cross-currency headroom, throttling, FI governor tooling and predictive limits in one product.</p>
+    <div class="card" style="padding:0;overflow:hidden;margin-top:22px">
+      <table class="t"><thead><tr><th style="width:140px">Bank</th><th>Offering &amp; strengths</th><th style="width:34%">Gap we can exploit</th></tr></thead><tbody>
+      ${B.map(b=>`<tr><td><b>${b[0]}</b></td><td>${b[1]}</td><td class="bench-gap">${b[2]}</td></tr>`).join('')}
+      </tbody></table>
+    </div>
+    <div class="callout" style="margin-top:20px"><b>The differentiated build:</b> a unified, self-service, predictive limit engine on a modern API-first stack \u2014 Goldman-grade technology with HSBC / Citi-grade pooling depth and Standard Chartered-grade cross-border reach.</div>
+  </div>`;
+}
+
+/* ============================ ROUTER ============================ */
+const VIEWS={overview:vOverview,engine:vEngine,catalogue:vCatalogue,currency:vCurrency,revenue:vRevenue,regulatory:vRegulatory,bench:vBench};
+const TITLES={overview:'Overview',engine:'Limit Engine',catalogue:'Model Catalogue',currency:'Currency & Geography',revenue:'Revenue Engine',regulatory:'Regulatory & Systems',bench:'Competitive Benchmark'};
+const PILL={overview:'Interactive prototype',engine:'Live engine \u00b7 '+'\u2009',catalogue:'11 models + overlay',currency:'4-quadrant matrix',revenue:'Live calculator',regulatory:'8 anchors',bench:'6 banks'};
+function go(v){
+  document.querySelectorAll('#nav a').forEach(a=>a.classList.toggle('active',a.dataset.v===v));
+  $('#crumb').textContent=TITLES[v];
+  $('#modepill').textContent = v==='engine' ? 'Live engine' : PILL[v];
+  root.innerHTML = VIEWS[v]();
+  if(v==='engine') renderEngine();
+  document.querySelector('main').scrollTop=0; window.scrollTo(0,0);
+}
+document.querySelectorAll('#nav a').forEach(a=>a.addEventListener('click',()=>go(a.dataset.v)));
+go('overview');
+</script>
+</body>
+</html>
